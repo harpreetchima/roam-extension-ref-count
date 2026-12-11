@@ -1,12 +1,4 @@
-import { hiddeCounters } from "./display";
-import {
-  addListeners,
-  connectObservers,
-  disconnectObserver,
-  onPageLoad,
-  removeListeners,
-  toggleCounters,
-} from "./observers";
+import { init, refreshCounters, syncObserver, teardown } from "./observers";
 
 export let isOn;
 export let referenceCounter, tagCounter, attributeCounter;
@@ -30,8 +22,7 @@ const panelConfig = {
         onChange: (evt) => {
           referenceCounter = !referenceCounter;
           setOnOrOff();
-          hiddeCounters();
-          onPageLoad();
+          refreshCounters();
         },
       },
     },
@@ -44,8 +35,7 @@ const panelConfig = {
         onChange: (evt) => {
           tagCounter = !tagCounter;
           setOnOrOff();
-          hiddeCounters();
-          onPageLoad();
+          refreshCounters();
         },
       },
     },
@@ -58,8 +48,7 @@ const panelConfig = {
         onChange: (evt) => {
           attributeCounter = !attributeCounter;
           setOnOrOff();
-          hiddeCounters();
-          onPageLoad();
+          refreshCounters();
         },
       },
     },
@@ -72,6 +61,7 @@ const panelConfig = {
         type: "switch",
         onChange: (evt) => {
           autocompleteCount = !autocompleteCount;
+          syncObserver();
         },
       },
     },
@@ -95,8 +85,7 @@ const panelConfig = {
         type: "switch",
         onChange: (evt) => {
           displayPageStatus = !displayPageStatus;
-          hiddeCounters();
-          onPageLoad();
+          refreshCounters();
         },
       },
     },
@@ -109,8 +98,7 @@ const panelConfig = {
         type: "switch",
         onChange: (evt) => {
           reversePageStatus = !reversePageStatus;
-          hiddeCounters();
-          onPageLoad();
+          refreshCounters();
         },
       },
     },
@@ -122,9 +110,8 @@ const panelConfig = {
         type: "select",
         items: ["1", "0.75", "0.5", "0.25"],
         onChange: (evt) => {
-          hiddeCounters();
           setOpacity(evt);
-          onPageLoad();
+          refreshCounters();
         },
       },
     },
@@ -136,9 +123,8 @@ const panelConfig = {
         type: "select",
         items: ["extra small", "small", "medium", "large", "extra large"],
         onChange: (evt) => {
-          hiddeCounters();
           setSize(evt);
-          onPageLoad();
+          refreshCounters();
         },
       },
     },
@@ -185,45 +171,41 @@ function setOnOrOff() {
 }
 
 function toggleOnHover() {
-  hiddeCounters();
   countOnHover = !countOnHover;
-  countOnHover
-    ? (countClass = "ref-count-hidden")
-    : (countClass = "ref-count-visible");
-  onPageLoad();
+  countClass = countOnHover ? "ref-count-hidden" : "ref-count-visible";
+  refreshCounters();
 }
 
 export default {
   onload: async ({ extensionAPI }) => {
-    console.log(extensionAPI.settings);
-    if (extensionAPI.settings.get("references") === null)
+    if (extensionAPI.settings.get("references") == null)
       await extensionAPI.settings.set("references", true);
     referenceCounter = extensionAPI.settings.get("references");
-    if (extensionAPI.settings.get("tags") === null)
+    if (extensionAPI.settings.get("tags") == null)
       await extensionAPI.settings.set("tags", true);
     tagCounter = extensionAPI.settings.get("tags");
-    if (extensionAPI.settings.get("attributes") === null)
+    if (extensionAPI.settings.get("attributes") == null)
       await extensionAPI.settings.set("attributes", false);
     attributeCounter = extensionAPI.settings.get("attributes");
-    if (extensionAPI.settings.get("toggleAutocomplete") === null)
+    if (extensionAPI.settings.get("toggleAutocomplete") == null)
       await extensionAPI.settings.set("toggleAutocomplete", true);
     autocompleteCount = extensionAPI.settings.get("toggleAutocomplete");
-    if (extensionAPI.settings.get("countOnHover") === null)
+    if (extensionAPI.settings.get("countOnHover") == null)
       await extensionAPI.settings.set("countOnHover", false);
     countOnHover = extensionAPI.settings.get("countOnHover");
     countOnHover
       ? (countClass = "ref-count-hidden")
       : (countClass = "ref-count-visible");
-    if (extensionAPI.settings.get("displayPageStatus") === null)
+    if (extensionAPI.settings.get("displayPageStatus") == null)
       await extensionAPI.settings.set("displayPageStatus", true);
     displayPageStatus = extensionAPI.settings.get("displayPageStatus");
-    if (extensionAPI.settings.get("reversePageStatus") === null)
+    if (extensionAPI.settings.get("reversePageStatus") == null)
       await extensionAPI.settings.set("reversePageStatus", false);
     reversePageStatus = extensionAPI.settings.get("reversePageStatus");
-    if (extensionAPI.settings.get("opacity") === null)
+    if (extensionAPI.settings.get("opacity") == null)
       await extensionAPI.settings.set("opacity", "0.5");
     setOpacity(extensionAPI.settings.get("opacity"));
-    if (extensionAPI.settings.get("size") === null)
+    if (extensionAPI.settings.get("size") == null)
       await extensionAPI.settings.set("size", "medium");
     setSize(extensionAPI.settings.get("size"));
 
@@ -232,9 +214,8 @@ export default {
     extensionAPI.ui.commandPalette.addCommand({
       label: "Page ref counter: Toggle inline counter",
       callback: async () => {
-        toggleCounters(isOn);
         isOn = !isOn;
-        extensionAPI.settings.set("toggle", isOn);
+        refreshCounters();
       },
     });
     extensionAPI.ui.commandPalette.addCommand({
@@ -242,6 +223,7 @@ export default {
       callback: async () => {
         autocompleteCount = !autocompleteCount;
         extensionAPI.settings.set("toggleAutocomplete", autocompleteCount);
+        syncObserver();
       },
     });
     extensionAPI.ui.commandPalette.addCommand({
@@ -253,20 +235,12 @@ export default {
     });
 
     setOnOrOff();
-    if (isOn) {
-      onPageLoad();
-      addListeners();
-    } else connectObservers();
+    init();
 
     console.log("Page references counter extension loaded.");
-    //return;
   },
   onunload: () => {
-    disconnectObserver("tags");
-    disconnectObserver("sidebar");
-    disconnectObserver("logs");
-    removeListeners();
-    hiddeCounters();
+    teardown();
 
     console.log("Page references counter extension unloaded");
   },
